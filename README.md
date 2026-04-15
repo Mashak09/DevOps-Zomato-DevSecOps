@@ -104,23 +104,19 @@ Grafana sits on top of Prometheus and turns all that data into dashboards.
 
 ---
 
-## Things that broke and how I fixed them
+## Things that broke along the way
 
-This is probably the most useful part of this README for anyone trying to do the same thing.
+Honestly this took longer than expected because a lot of the tutorial commands were outdated. Here's what I ran into:
 
-**Jenkins wouldn't install** — the tutorial script used an old GPG key (`jenkins.io-2023.key`). Jenkins rotated their key to `jenkins.io-2026.key`. Updated the key and it worked.
+The Jenkins installation kept failing with a GPG key error — turned out the script was using `jenkins.io-2023.key` which Jenkins had already rotated. Spent a while on this before checking the official docs and finding they'd moved to `jenkins.io-2026.key`. Also the tutorial was installing Java 17 but Jenkins now requires Java 21 as a minimum, so that needed updating too.
 
-**Java version** — Jenkins now requires Java 21 minimum. The tutorial installed Java 17. Switched to `openjdk-21-jre`.
+Docker Hub rejected my login every time I tried to authenticate from the terminal. Didn't realise Docker Hub had deprecated password-based CLI login — you have to use a Personal Access Token now. Obvious in hindsight but it wasn't obvious at the time.
 
-**Docker Hub login failing** — Docker Hub no longer accepts your regular password for CLI login. You have to generate a Personal Access Token and use that instead.
+The OWASP scan was failing halfway through downloading the CVE database with a `CVSS v4 parse error`. The plugin version installed by Jenkins was too old to handle a new data format NVD had recently introduced. Switching from `--update` to `--noupdate` was the fix — it just uses whatever database is already cached instead of trying to re-download the incompatible data.
 
-**OWASP scan crashing** — The plugin was too old to parse the new CVSS v4 data format that NVD recently added. Switching from `--update` to `--noupdate` fixed it by using the existing database instead of trying to re-download.
+Docker Scout kept throwing `client version 1.29 is too old`. The Jenkins Docker tool was pulling down a very outdated Docker binary to run commands with. Removing `toolName: 'docker'` from that pipeline stage made it use the Docker version already installed on the server (27.x) instead of downloading its own old one.
 
-**Docker Scout failing** — Jenkins was downloading an old Docker client (v1.29) which was incompatible with the server's Docker daemon. Removing `toolName: 'docker'` from the pipeline made Jenkins use the server's existing Docker 27.x instead.
-
-**Prometheus not starting** — `status=217/USER` error. The prometheus system user didn't have ownership of the config and data directories. Fixed with `chown -R prometheus:prometheus /etc/prometheus/ /data/`.
-
-**ArgoCD couldn't find the app** — The path field was case sensitive. My folder was called `Kubernetes` but I'd typed `kubernetes`. Changed it to match exactly.
+Prometheus refused to start after installation — `status=217/USER` in the service logs. The prometheus system user existed but didn't have ownership of the config and data directories because I'd run the setup commands from the wrong directory earlier. `chown -R prometheus:prometheus /etc/prometheus/ /data/` sorted it.
 
 ---
 
