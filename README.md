@@ -1,155 +1,135 @@
-# 🍕 Zomato Clone — Full DevSecOps Deployment
+# Zomato Clone — DevSecOps Project
 
-A complete **DevSecOps pipeline** for deploying a Zomato clone application using industry-standard tools. The project covers CI/CD, security scanning, containerisation, Kubernetes orchestration, GitOps, and monitoring.
-
----
-
-## 🏗️ Architecture
-GitHub Repository
-↓
-Jenkins CI/CD Pipeline (11 stages)
-↓
-4-Layer Security Scanning
-SonarQube → OWASP → Trivy → Docker Scout
-↓
-Docker Image → Docker Hub (mashak09/zomato)
-↓
-Docker Container (port 3000) + Kubernetes EKS (port 30001)
-↓
-Monitoring — Prometheus + Grafana
+I built this project to get hands-on experience with a real-world DevOps workflow. The idea was simple — take a Zomato clone application and deploy it properly, from end to end: automated pipelines, security scanning at every stage, containerisation, Kubernetes deployment, and monitoring. By the end I had the app running in two ways — inside a Docker container and inside a Kubernetes cluster on AWS — with Prometheus and Grafana watching everything.
 
 ---
 
-## 🛠️ Tools & Technologies
+## What I used
 
-| Category | Tools |
-|---|---|
-| **CI/CD** | Jenkins |
-| **Code Quality** | SonarQube |
-| **Security Scanning** | OWASP Dependency Check, Trivy, Docker Scout |
-| **Containerisation** | Docker, Docker Hub |
-| **Orchestration** | Kubernetes (AWS EKS) |
-| **GitOps** | ArgoCD |
-| **Monitoring** | Prometheus, Grafana, Node Exporter |
-| **Cloud** | AWS EC2, AWS EKS |
+**CI/CD:** Jenkins — **Code Quality:** SonarQube — **Security:** OWASP, Trivy, Docker Scout
+
+**Containers:** Docker, Docker Hub — **Kubernetes:** AWS EKS — **GitOps:** ArgoCD
+
+**Monitoring:** Prometheus, Grafana, Node Exporter — **Cloud:** AWS EC2, AWS EKS
 
 ---
 
-## 📋 Pipeline Stages
+## How the pipeline works
 
-| Stage | Tool | Purpose |
-|---|---|---|
-| Clean Workspace | Jenkins | Fresh build environment |
-| Git Checkout | Git | Pull latest source code |
-| SonarQube Analysis | SonarQube | Source code quality and security |
-| Code Quality Gate | SonarQube | Pass/fail threshold check |
-| Install NPM Dependencies | Node.js | Install packages |
-| OWASP FS Scan | OWASP | Scan dependencies against CVE database |
-| Trivy File Scan | Trivy | Filesystem vulnerability scan |
-| Build Docker Image | Docker | Package app into container image |
-| Tag and Push to DockerHub | Docker Hub | Store image in registry |
-| Docker Scout Analysis | Docker Scout | Image CVE analysis |
-| Deploy to Container | Docker | Run app on port 3000 |
-| Email Notification | Gmail | Build result + trivy report |
+Every time I trigger a build, Jenkins runs through 11 stages automatically:
 
----
+1. **Clean workspace** — wipe everything from the last build so nothing carries over
+2. **Git checkout** — pull the latest code from GitHub
+3. **SonarQube analysis** — scan the actual source code for bugs and security issues
+4. **Quality gate** — Jenkins waits here for SonarQube to report back. If the code fails the gate it gets flagged
+5. **npm install** — download all the Node.js dependencies the app needs
+6. **OWASP scan** — check every single npm package against a database of 343,978 known CVEs
+7. **Trivy scan** — broader filesystem scan, saves the report to trivy.txt
+8. **Docker build** — package the app into a Docker image using the Dockerfile
+9. **Push to Docker Hub** — tag the image as mashak09/zomato:latest and push it
+10. **Docker Scout** — scan the image itself for vulnerabilities and get fix recommendations
+11. **Deploy** — spin up the container, app runs on port 3000
+12. **Email** — send a notification with the build result and attach the Trivy report
 
-## 🔒 DevSecOps Security Layers
-
-| Layer | Tool | What it scans |
-|---|---|---|
-| 1 | **SonarQube** | Source code bugs and security hotspots |
-| 2 | **OWASP** | npm packages against CVE database |
-| 3 | **Trivy** | Filesystem files configs and dependencies |
-| 4 | **Docker Scout** | Docker image layers and container vulnerabilities |
+The reason I have four different security tools is they each catch different things. SonarQube looks at your code. OWASP looks at your dependencies. Trivy scans the filesystem broadly. Docker Scout goes deep on the container image. Together they give pretty comprehensive coverage.
 
 ---
 
-## 🏛️ Infrastructure
+## Infrastructure
 
-| Server | Purpose | Instance Type |
-|---|---|---|
-| Zomato Server | Jenkins + Docker + SonarQube | t2.large |
-| Monitoring Server | Prometheus + Grafana | t2.large |
+I ran this across four EC2 instances:
+
+| Server | What runs on it | Type |
+| Zomato Server | Jenkins, Docker, SonarQube | t2.large |
+| Monitoring Server | Prometheus, Grafana, Node Exporter | t2.large |
 | EKS Node 1 | Kubernetes worker | t3.medium |
 | EKS Node 2 | Kubernetes worker | t3.medium |
 
----
-
-## 📊 Monitoring Setup
-
-Prometheus scrapes metrics from 4 targets:
-
-| Target | What it monitors |
-|---|---|
-| prometheus | Prometheus itself |
-| node_exporter | Monitoring server system metrics |
-| jenkins | CI/CD pipeline metrics |
-| k8s | Kubernetes node metrics |
+I used t2.large for the main servers because running Jenkins, SonarQube (in Docker), and the build process simultaneously needs at least 8GB RAM. t2.micro just crashes.
 
 ---
 
-## 🚀 Deployment
+## Kubernetes deployment
 
-### Stage 1 — Docker Container
-App deployed via Jenkins pipeline to Docker container running on port 3000.
+Once the Docker image was built and pushed, I created an EKS cluster using eksctl and deployed the app using ArgoCD. ArgoCD watches the GitHub repo — whenever the deployment.yml changes it automatically syncs the cluster. The app runs on port 30001 via a NodePort service.
 
-### Stage 2 — Kubernetes EKS
-Same app deployed via ArgoCD GitOps to AWS EKS cluster running on port 30001.
+```bash
+eksctl create cluster --name=kastrocluster --region=us-east-1 \
+  --zones=us-east-1a,us-east-1b --without-nodegroup
+
+eksctl create nodegroup --cluster=kastrocluster \
+  --node-type=t3.medium --nodes=2 --nodes-min=2 --nodes-max=4
+```
 
 ---
 
-## 📸 Screenshots
+## Monitoring
 
-### Jenkins Pipeline — All Stages Green
-![Jenkins Pipeline](screenshots/jenkins.png)
+Prometheus scrapes metrics from four targets every 15 seconds:
 
-### Zomato App on Docker Container
-![App on Docker](screenshots/zomatdkrimg.png)
+- **prometheus** — monitors itself
+- **node_exporter** — CPU, memory, disk of the monitoring server
+- **jenkins** — build counts, durations, success/failure rates
+- **k8s** — metrics from the Kubernetes worker nodes
 
-### Zomato App on Kubernetes EKS
-![App on Kubernetes](screenshots/zomatoonk8s.png)
+Grafana sits on top of Prometheus and turns all that data into dashboards.
 
-### Prometheus — All 4 Targets Green
+---
+
+## Screenshots
+
+### Jenkins — full pipeline, all stages green
+![Jenkins](screenshots/jenkins.png)
+
+### App running on Docker (port 3000)
+![Docker](screenshots/zomatdkrimg.png)
+
+### Same app running on Kubernetes (port 30001)
+![Kubernetes](screenshots/zomatoonk8s.png)
+
+### Prometheus — all 4 targets up
 ![Prometheus](screenshots/prometheus.png)
 
-### SonarQube — Quality Gate Passed
+### SonarQube — quality gate passed
 ![SonarQube](screenshots/sonarqube.png)
 
-### Docker Hub — Image Published
-![Docker Hub](screenshots/docker img.png)
+### Docker Hub — image published
+![DockerHub](screenshots/docker img.png)
 
-### AWS EKS Cluster Active
+### EKS cluster active
 ![EKS](screenshots/eks.png)
 
-### AWS EC2 Instances Running
+### All EC2 instances running
 ![EC2](screenshots/ec2instances.png)
 
 ---
 
-## ⚠️ Issues Encountered and Fixed
+## Things that broke and how I fixed them
 
-| Issue | Cause | Fix |
-|---|---|---|
-| Jenkins GPG key error | Outdated jenkins.io-2023.key | Use jenkins.io-2026.key |
-| Jenkins requires Java 21 | Old tutorial used Java 17 | Install openjdk-21-jre |
-| Docker login rejected | Docker Hub deprecated password auth | Use Personal Access Token PAT |
-| OWASP NVD parse error | CVSS v4 format incompatibility | Use --noupdate flag |
-| Docker Scout client too old | Jenkins tool downloads old Docker | Remove toolName docker |
-| Prometheus 217/USER error | Wrong file ownership | chown -R prometheus:prometheus |
-| ArgoCD path error | Wrong case kubernetes vs Kubernetes | Use exact folder name Kubernetes |
+This is probably the most useful part of this README for anyone trying to do the same thing.
+
+**Jenkins wouldn't install** — the tutorial script used an old GPG key (`jenkins.io-2023.key`). Jenkins rotated their key to `jenkins.io-2026.key`. Updated the key and it worked.
+
+**Java version** — Jenkins now requires Java 21 minimum. The tutorial installed Java 17. Switched to `openjdk-21-jre`.
+
+**Docker Hub login failing** — Docker Hub no longer accepts your regular password for CLI login. You have to generate a Personal Access Token and use that instead.
+
+**OWASP scan crashing** — The plugin was too old to parse the new CVSS v4 data format that NVD recently added. Switching from `--update` to `--noupdate` fixed it by using the existing database instead of trying to re-download.
+
+**Docker Scout failing** — Jenkins was downloading an old Docker client (v1.29) which was incompatible with the server's Docker daemon. Removing `toolName: 'docker'` from the pipeline made Jenkins use the server's existing Docker 27.x instead.
+
+**Prometheus not starting** — `status=217/USER` error. The prometheus system user didn't have ownership of the config and data directories. Fixed with `chown -R prometheus:prometheus /etc/prometheus/ /data/`.
+
+**ArgoCD couldn't find the app** — The path field was case sensitive. My folder was called `Kubernetes` but I'd typed `kubernetes`. Changed it to match exactly.
 
 ---
 
-## 🔗 Related Links
+## Links
 
-- [Application Source Code](https://github.com/Mashak09/DevOps-Project-Zomato-Kastro)
-- [Docker Hub Image](https://hub.docker.com/r/mashak09/zomato)
+- [App source code](https://github.com/Mashak09/DevOps-Project-Zomato-Kastro)
+- [Docker Hub image](https://hub.docker.com/r/mashak09/zomato)
 
 ---
 
-## 👤 Author
-
-**Mashak Ibrahim**
-- GitHub: [@Mashak09](https://github.com/Mashak09)
-- Location: Weimar, Germany
+**Mashak Ibrahim** — MSc student, Weimar
+EOF
